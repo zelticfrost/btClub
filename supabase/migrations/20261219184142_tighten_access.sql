@@ -3,8 +3,10 @@
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM anon;
 REVOKE ALL ON profiles FROM anon;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon;
+
 -- TRUNCATE ignores RLS, and the app never needs any of these.
 REVOKE TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM authenticated;
+
 -- Replace each FOR ALL write policy with insert/update/delete policies for signed-in users,
 -- so reads are covered by a single policy. (SELECT ...) evaluates the role once per query, not per row.
 DO $$
@@ -34,7 +36,9 @@ BEGIN
     EXECUTE format('CREATE POLICY %I ON %I FOR DELETE TO authenticated USING (%s)', t || '_delete', t, allowed);
   END LOOP;
 END $$;
+
 ALTER POLICY profiles_self_read ON profiles TO authenticated
   USING (user_id = (SELECT auth.uid()) OR (SELECT current_app_role()) = 'admin');
+
 -- Only signed-in policies call this now.
 REVOKE EXECUTE ON FUNCTION current_app_role() FROM PUBLIC, anon;

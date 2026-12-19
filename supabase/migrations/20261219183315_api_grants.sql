@@ -1,6 +1,7 @@
 -- Data API privileges. Newer Supabase projects don't grant these automatically.
 -- Grants only open the door: the RLS policies still decide who can read or write each row.
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+
 DO $$
 DECLARE
   t TEXT;
@@ -17,9 +18,12 @@ BEGIN
     EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO authenticated, service_role', t);
   END LOOP;
 END $$;
+
 -- Roles are never visible to signed-out visitors.
 GRANT SELECT, INSERT, UPDATE, DELETE ON profiles TO authenticated, service_role;
+
 -- SERIAL ids need sequence access on insert.
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;
+
 -- The RLS policies call this, including for signed-out reads.
 GRANT EXECUTE ON FUNCTION current_app_role() TO anon, authenticated, service_role;
