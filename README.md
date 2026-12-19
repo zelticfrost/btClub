@@ -11,7 +11,7 @@ Installable as a PWA, so fans and scorers can add it to their phone's home scree
    insert into profiles (user_id, role) select id, 'admin' from auth.users where email = 'you@example.com';
    ```
    Other staff get `role = 'scorer'` (can enter results and events, nothing else).
-4. `npm install && npm run dev`
+4. `pnpm install && pnpm dev`
 
 ## What it does
 - **Admin** (`/admin`): add teams, seed them, choose groups / advancers / best-of-next-placed / legs / third-place match, create the tournament. Fixtures are generated for you.
@@ -20,8 +20,8 @@ Installable as a PWA, so fans and scorers can add it to their phone's home scree
 
 ## Where the rules live
 - Points per win/draw/loss and the tiebreaker order are rows in `scoring_rule` and `tiebreaker_rule` (seeded in `..._seed_football.sql`). Change them in the database; no code change.
-- Engine (pure functions, unit-tested): `src/engine`. `npm test`.
-- `npm run check:sql` loads the migrations into an embedded Postgres to catch SQL errors.
+- Engine (pure functions, unit-tested): `src/engine`. `pnpm test`.
+- `pnpm check:sql` loads the migrations into an embedded Postgres to catch SQL errors.
 
 ## Known limits
 - Implemented formats: round-robin groups and single elimination. Other formats in the schema (Swiss, double elimination, stage races, best-of series) have no generator yet.
