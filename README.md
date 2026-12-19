@@ -4,7 +4,7 @@ React + Vite + Supabase app for running tournaments from the flexible schema in 
 Installable as a PWA, so fans and scorers can add it to their phone's home screen.
 
 ## Setup
-1. Create a Supabase project and apply the migrations in `supabase/migrations` (`supabase db push`, or paste them into the SQL editor in order).
+1. Create a Supabase project and apply all migrations in `supabase/migrations` in order (`supabase db push`, or paste them into the SQL editor). The `api_grants` and `tighten_access` migrations are required on new Supabase projects, which do not grant API access to tables automatically.
 2. Copy `.env.example` to `.env` and fill in the project URL and anon key.
 3. Create a user under Authentication, then make them an admin:
    ```sql
