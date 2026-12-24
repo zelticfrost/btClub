@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getRules, getTournament, groupStandings } from '../lib/api'
-import type { Participant, Rules, TournamentFull } from '../lib/types'
+import type { Fixture, Participant, Rules, TournamentFull } from '../lib/types'
 import { StandingsTable } from '../components/StandingsTable'
 import { FixtureRow } from '../components/Fixture'
 import { BracketView } from '../components/BracketView'
 import { ChampionCard } from '../components/ChampionCard'
 import { podium } from '../lib/podium'
+import { fixturesNewestFirst, stagesNewestFirst } from '../lib/order'
 import { useAuth } from '../lib/auth'
 
 export function useTournament(id: number) {
@@ -36,6 +37,8 @@ export default function TournamentPage() {
   const koRounds = data.rounds.filter(r => r.stage_id === ko?.stage_id)
   const roundName = new Map(data.rounds.map(r => [r.round_id, r.name]))
   const placings = podium(koFixtures)
+  const label = (f: Fixture) => f.metadata?.label ?? roundName.get(f.round_id ?? -1)
+  const newest = (fx: Fixture[]) => fixturesNewestFirst(fx, data.rounds)
 
   return (
     <section>
@@ -50,20 +53,20 @@ export default function TournamentPage() {
 
       {tab === 'fixtures' && (
         <div>
-          {data.stages.map(s => (
+          {stagesNewestFirst(data.stages).map(s => (
             <div key={s.stage_id}>
               <h3>{s.name}</h3>
               {data.groups.filter(g => g.stage_id === s.stage_id).length > 0
                 ? data.groups.filter(g => g.stage_id === s.stage_id).map(g => (
                     <details key={g.group_id}>
                       <summary>{g.name}</summary>
-                      {data.fixtures.filter(f => f.group_id === g.group_id).map(f => (
-                        <div key={f.fixture_id}><small>{roundName.get(f.round_id ?? -1)}</small><FixtureRow f={f} /></div>
+                      {newest(data.fixtures.filter(f => f.group_id === g.group_id)).map(f => (
+                        <div key={f.fixture_id}><small>{label(f)}</small><FixtureRow f={f} /></div>
                       ))}
                     </details>
                   ))
-                : data.fixtures.filter(f => f.stage_id === s.stage_id).map(f => (
-                    <div key={f.fixture_id}><small>{roundName.get(f.round_id ?? -1)}</small><FixtureRow f={f} /></div>
+                : newest(data.fixtures.filter(f => f.stage_id === s.stage_id)).map(f => (
+                    <div key={f.fixture_id}><small>{label(f)}</small><FixtureRow f={f} /></div>
                   ))}
             </div>
           ))}
