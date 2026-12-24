@@ -15,6 +15,7 @@ Use pnpm only, never `npm install`: mixing them creates a second lockfile.
 - Never edit a migration that has already been applied to the hosted project. Add a new one.
 - Before pushing to the hosted project, show a dry run (`pnpm supabase db push --remote --dry-run`) and wait for the owner's OK.
 - Every new table needs row-level security, policies and explicit grants. Signed-out visitors must never be able to write.
+- Every new table must be added to the audit trail in its migration: `SELECT audit.track('<table>', '<primary key column>');`. Never edit or delete `audit.log` entries.
 - Don't run `supabase config push` without checking the differences first. The local config is mostly defaults and could overwrite hosted login settings.
 
 ## Secrets
