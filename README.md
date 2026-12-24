@@ -16,7 +16,8 @@ Installable as a PWA, so fans and scorers can add it to their phone's home scree
 ## What it does
 - **Admin** (`/admin`): add teams, seed them, choose groups / advancers / best-of-next-placed / legs / third-place match, create the tournament. Fixtures are generated for you.
 - **Scorer** (`/score/:id`): enter results, penalty shootouts for knockout draws, goals and cards. Winners advance through the bracket automatically. Admins can generate the knockout from final group tables.
-- **Public** (`/`, `/tournament/:id`): fixtures, group standings, bracket. No sign-in needed.
+- **Public** (`/`, `/tournament/:id`): fixtures (newest first), group standings, bracket, and the champion once the final is played. No sign-in needed.
+- **Closing** (admins, on the tournament page): once every match has a result, **Close tournament** makes the results official. The database then refuses any change to that tournament, from anyone, until an admin reopens it. Every change, including closing and reopening, is recorded in `audit.log`.
 
 ## Where the rules live
 - Points per win/draw/loss and the tiebreaker order are rows in `scoring_rule` and `tiebreaker_rule` (seeded in `..._seed_football.sql`). Change them in the database; no code change.
@@ -27,4 +28,3 @@ Installable as a PWA, so fans and scorers can add it to their phone's home scree
 - Implemented formats: round-robin groups and single elimination. Other formats in the schema (Swiss, double elimination, stage races, best-of series) have no generator yet.
 - Standings are computed on read from fixtures; the `standing` table is not written to yet.
 - Correcting a knockout result after the next round has been played does not cascade.
-- Not yet run against a live Supabase project: the engine, SQL and build are tested, the app's API calls are not.

@@ -19,6 +19,15 @@ export default function Score() {
   if (!role) return <p className="error">Sign in as a scorer or admin to enter results.</p>
   if (err) return <p className="error">{err}</p>
   if (!data || !rules) return <p>Loading…</p>
+  if (data.tournament.status === 'completed') {
+    return (
+      <section>
+        <h2>{data.tournament.name}</h2>
+        <p>This tournament is closed, so its results can't be changed.{role === 'admin' ? ' To correct something, reopen it from the tournament page first.' : ' Ask an admin if something needs correcting.'}</p>
+        <p><Link to={`/tournament/${id}`}>← View tournament</Link></p>
+      </section>
+    )
+  }
 
   const koStage = data.stages.find(s => s.format === 'single_elimination')
   const open = data.fixtures.filter(f => f.status !== 'completed' && sides(f).home && sides(f).away)

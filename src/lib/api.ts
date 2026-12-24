@@ -23,6 +23,11 @@ export async function listChampions(): Promise<Map<number, string>> {
   return out
 }
 
+/** Admin only. 'completed' closes the tournament: the database then refuses any change to it until reopened. */
+export async function setTournamentClosed(id: number, closed: boolean): Promise<void> {
+  unwrap(await supabase.from('tournament').update({ status: closed ? 'completed' : 'active' }).eq('tournament_id', id))
+}
+
 export async function listTeams(): Promise<Participant[]> {
   return unwrap(await supabase.from('participant').select('participant_id,display_name').eq('kind', 'team').order('display_name'))
 }

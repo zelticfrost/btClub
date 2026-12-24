@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { getRules, getTournament, groupStandings } from '../lib/api'
+import { getRules, getTournament, groupStandings, setTournamentClosed } from '../lib/api'
 import type { Fixture, Participant, Rules, TournamentFull } from '../lib/types'
 import { StandingsTable } from '../components/StandingsTable'
 import { FixtureRow } from '../components/Fixture'
@@ -24,7 +24,9 @@ export function useTournament(id: number) {
 
 export default function TournamentPage() {
   const id = Number(useParams().id)
-  const { data, rules, err } = useTournament(id)
+  const { data, rules, err, reload } = useTournament(id)
+  const [busy, setBusy] = useState(false)
+  const [actionErr, setActionErr] = useState<string | null>(null)
   const { role } = useAuth()
   const [tab, setTab] = useState<'fixtures' | 'standings' | 'bracket'>('fixtures')
   const names = useMemo(() => new Map<number, Participant>((data?.entries ?? []).map(e => [e.participant_id, e.participant])), [data])
@@ -39,12 +41,30 @@ export default function TournamentPage() {
   const placings = podium(koFixtures)
   const label = (f: Fixture) => f.metadata?.label ?? roundName.get(f.round_id ?? -1)
   const newest = (fx: Fixture[]) => fixturesNewestFirst(fx, data.rounds)
+  const closed = data.tournament.status === 'completed'
+  const allPlayed = data.fixtures.length > 0 && data.fixtures.every(f => f.status === 'completed')
+
+  const setClosed = async (close: boolean) => {
+    const question = close
+      ? `Close ${data.tournament.name}? This makes the results official, and nobody can change them until an admin reopens it.`
+      : `Reopen ${data.tournament.name}? Scorers will be able to change results again.`
+    if (!window.confirm(question)) return
+    setBusy(true); setActionErr(null)
+    try { await setTournamentClosed(id, close); await reload() }
+    catch (e) { setActionErr(e instanceof Error ? e.message : String(e)) }
+    finally { setBusy(false) }
+  }
 
   return (
     <section>
       <h2>{data.tournament.name}</h2>
-      {placings && <ChampionCard podium={placings} />}
-      {role && <p><Link to={`/score/${id}`}>Enter results →</Link></p>}
+      {placings && <ChampionCard podium={placings} official={closed} />}
+      {closed && <p className="hint">This tournament is closed. Its results are final.</p>}
+      {role && !closed && <p><Link to={`/score/${id}`}>Enter results →</Link></p>}
+      {role === 'admin' && (closed
+        ? <p><button disabled={busy} onClick={() => setClosed(false)}>Reopen tournament</button></p>
+        : allPlayed && <p><button disabled={busy} onClick={() => setClosed(true)}>Close tournament</button> <span className="hint">Makes the results official.</span></p>)}
+      {actionErr && <p className="error">{actionErr}</p>}
       <nav className="tabs">
         {(['fixtures', 'standings', 'bracket'] as const).map(t => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>
