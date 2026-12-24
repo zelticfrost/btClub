@@ -4,10 +4,23 @@ import { roundRobin, drawGroups } from '../engine/roundRobin'
 import { singleElimination } from '../engine/bracket'
 import { computeStandings } from '../engine/standings'
 import { qualifiersFromGroups } from '../engine/qualify'
+import { podium } from './podium'
 import type { MatchResult, StandingRow } from '../engine/types'
 
 export async function listTournaments(): Promise<TournamentRow[]> {
   return unwrap(await supabase.from('tournament').select('tournament_id,name,status,season_label').order('tournament_id', { ascending: false }))
+}
+
+/** Champion of each tournament whose final has been played, by tournament id. */
+export async function listChampions(): Promise<Map<number, string>> {
+  const fixtures = unwrap(await supabase.from('fixture')
+    .select('*, stage!inner(tournament_id, format), fixture_participant(*, participant(participant_id,display_name))')
+    .eq('stage.format', 'single_elimination')) as unknown as (Fixture & { stage: { tournament_id: number } })[]
+  const byTournament = new Map<number, Fixture[]>()
+  for (const f of fixtures) byTournament.set(f.stage.tournament_id, [...(byTournament.get(f.stage.tournament_id) ?? []), f])
+  const out = new Map<number, string>()
+  for (const [id, fx] of byTournament) { const p = podium(fx); if (p) out.set(id, p.champion.display_name) }
+  return out
 }
 
 export async function listTeams(): Promise<Participant[]> {

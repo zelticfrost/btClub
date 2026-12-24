@@ -5,6 +5,8 @@ import type { Participant, Rules, TournamentFull } from '../lib/types'
 import { StandingsTable } from '../components/StandingsTable'
 import { FixtureRow } from '../components/Fixture'
 import { BracketView } from '../components/BracketView'
+import { ChampionCard } from '../components/ChampionCard'
+import { podium } from '../lib/podium'
 import { useAuth } from '../lib/auth'
 
 export function useTournament(id: number) {
@@ -33,10 +35,12 @@ export default function TournamentPage() {
   const koFixtures = data.fixtures.filter(f => f.stage_id === ko?.stage_id)
   const koRounds = data.rounds.filter(r => r.stage_id === ko?.stage_id)
   const roundName = new Map(data.rounds.map(r => [r.round_id, r.name]))
+  const placings = podium(koFixtures)
 
   return (
     <section>
       <h2>{data.tournament.name}</h2>
+      {placings && <ChampionCard podium={placings} />}
       {role && <p><Link to={`/score/${id}`}>Enter results →</Link></p>}
       <nav className="tabs">
         {(['fixtures', 'standings', 'bracket'] as const).map(t => (
