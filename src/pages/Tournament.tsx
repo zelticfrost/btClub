@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { getRules, getTournament, groupStandings, setTournamentClosed } from '../lib/api'
-import type { Fixture, Participant, Rules, TournamentFull } from '../lib/types'
+import { closeTournament, getRules, getTournament, groupTable, reopenTournament } from '../lib/api'
+import type { Fixture, Rules, TournamentFull } from '../lib/types'
 import { StandingsTable } from '../components/StandingsTable'
 import { FixtureRow } from '../components/Fixture'
 import { BracketView } from '../components/BracketView'
@@ -29,7 +29,6 @@ export default function TournamentPage() {
   const [actionErr, setActionErr] = useState<string | null>(null)
   const { role } = useAuth()
   const [tab, setTab] = useState<'fixtures' | 'standings' | 'bracket'>('fixtures')
-  const names = useMemo(() => new Map<number, Participant>((data?.entries ?? []).map(e => [e.participant_id, e.participant])), [data])
   if (err) return <p className="error">{err}</p>
   if (!data || !rules) return <p>Loading…</p>
 
@@ -50,7 +49,7 @@ export default function TournamentPage() {
       : `Reopen ${data.tournament.name}? Scorers will be able to change results again.`
     if (!window.confirm(question)) return
     setBusy(true); setActionErr(null)
-    try { await setTournamentClosed(id, close); await reload() }
+    try { await (close ? closeTournament(data, rules) : reopenTournament(id)); await reload() }
     catch (e) { setActionErr(e instanceof Error ? e.message : String(e)) }
     finally { setBusy(false) }
   }
@@ -94,12 +93,17 @@ export default function TournamentPage() {
       )}
 
       {tab === 'standings' && (groupStage
-        ? data.groups.filter(g => g.stage_id === groupStage.stage_id).map(g => (
-            <div key={g.group_id}>
-              <h3>{g.name}</h3>
-              <StandingsTable rows={groupStandings(data, g.group_id, rules)} names={names} advance={Number(groupStage.config.advance_per_group ?? 0)} />
-            </div>
-          ))
+        ? data.groups.filter(g => g.stage_id === groupStage.stage_id).map(g => {
+            const table = groupTable(data, g.group_id, rules)
+            const used = data.tournament.metadata?.final_rules?.scoring
+            return (
+              <div key={g.group_id}>
+                <h3>{g.name}</h3>
+                <StandingsTable rows={table.rows} names={table.names} advance={Number(groupStage.config.advance_per_group ?? 0)} />
+                {table.saved && <p className="hint">Final table, saved when the tournament closed{used ? ` (${used.win} points for a win, ${used.draw} for a draw)` : ''}.</p>}
+              </div>
+            )
+          })
         : <p>No group stage in this tournament.</p>)}
 
       {tab === 'bracket' && (ko ? <BracketView fixtures={koFixtures} rounds={koRounds} /> : <p>The knockout bracket appears once the group stage is finished.</p>)}

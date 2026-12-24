@@ -1,5 +1,5 @@
 import { supabase, unwrap } from './supabase'
-import type { Fixture, FixtureEvent, Participant, Rules, TournamentFull, TournamentRow } from './types'
+import type { Fixture, FixtureEvent, Participant, Rules, SavedStanding, TournamentFull, TournamentRow } from './types'
 import { roundRobin, drawGroups } from '../engine/roundRobin'
 import { singleElimination } from '../engine/bracket'
 import { computeStandings } from '../engine/standings'
@@ -32,9 +32,32 @@ export async function listChampions(): Promise<Map<number, string>> {
   return out
 }
 
-/** Admin only. 'completed' closes the tournament: the database then refuses any change to it until reopened. */
-export async function setTournamentClosed(id: number, closed: boolean): Promise<void> {
-  saved(await supabase.from('tournament').update({ status: closed ? 'completed' : 'active' }).eq('tournament_id', id).select('tournament_id'))
+/**
+ * Admin only. Saves each group's final table and the rules used, then closes the tournament.
+ * The database refuses the close if a group-stage team has no saved row, and locks everything once closed.
+ */
+export async function closeTournament(t: TournamentFull, rules: Rules): Promise<void> {
+  const id = t.tournament.tournament_id
+  const ct = unwrap(await supabase.from('classification_type').select('classification_type_id').eq('code', 'league_table').single()) as { classification_type_id: number }
+  const groupStage = t.stages.find(s => s.format === 'group_stage')
+  // Replace any tables saved by an earlier close (allowed while the tournament is open)
+  unwrap(await supabase.from('standing').delete().eq('tournament_id', id))
+  if (groupStage) {
+    const names = new Map(t.entries.map(e => [e.participant_id, e.participant.display_name]))
+    const rows = t.groups.filter(g => g.stage_id === groupStage.stage_id).flatMap(g => groupStandings(t, g.group_id, rules).map(r => ({
+      tournament_id: id, stage_id: groupStage.stage_id, group_id: g.group_id, classification_type_id: ct.classification_type_id,
+      participant_id: r.participantId, rank: r.rank, points: r.points, played: r.played, won: r.won, drawn: r.drawn, lost: r.lost,
+      extra_stats: { ...r.stats, team_name: names.get(r.participantId) ?? '' },
+    })))
+    if (rows.length) saved(await supabase.from('standing').insert(rows).select('standing_id'), rows.length)
+  }
+  const metadata = { ...(t.tournament.metadata ?? {}), final_rules: rules, closed_at: new Date().toISOString() }
+  saved(await supabase.from('tournament').update({ status: 'completed', metadata }).eq('tournament_id', id).select('tournament_id'))
+}
+
+/** Admin only. Reopening lets results change again; the next close saves fresh tables. */
+export async function reopenTournament(id: number): Promise<void> {
+  saved(await supabase.from('tournament').update({ status: 'active' }).eq('tournament_id', id).select('tournament_id'))
 }
 
 export async function listTeams(): Promise<Participant[]> {
@@ -55,15 +78,16 @@ export async function getRules(): Promise<Rules> {
 }
 
 export async function getTournament(id: number): Promise<TournamentFull> {
-  const tournament = unwrap(await supabase.from('tournament').select('tournament_id,name,status,season_label').eq('tournament_id', id).single()) as TournamentRow
+  const tournament = unwrap(await supabase.from('tournament').select('tournament_id,name,status,season_label,metadata').eq('tournament_id', id).single()) as TournamentRow
   const stages = unwrap(await supabase.from('stage').select('*').eq('tournament_id', id).order('sequence_order')) as TournamentFull['stages']
   const stageIds = stages.map(s => s.stage_id)
-  if (stageIds.length === 0) return { tournament, stages, groups: [], rounds: [], fixtures: [], entries: [] }
-  const [groups, rounds, fixtures, entries] = await Promise.all([
+  if (stageIds.length === 0) return { tournament, stages, groups: [], rounds: [], fixtures: [], entries: [], standings: [] }
+  const [groups, rounds, fixtures, entries, standings] = await Promise.all([
     supabase.from('stage_group').select('*').in('stage_id', stageIds).order('name'),
     supabase.from('round').select('*').in('stage_id', stageIds).order('sequence_order'),
     supabase.from('fixture').select('*, fixture_participant(*, participant(participant_id,display_name))').in('stage_id', stageIds).order('scheduled_at', { nullsFirst: false }).order('fixture_id'),
     supabase.from('entry').select('participant_id,group_id,stage_id,participant(participant_id,display_name)').eq('tournament_id', id),
+    supabase.from('standing').select('stage_id,group_id,participant_id,rank,points,played,won,drawn,lost,extra_stats').eq('tournament_id', id).order('rank'),
   ])
   return {
     tournament, stages,
@@ -71,6 +95,7 @@ export async function getTournament(id: number): Promise<TournamentFull> {
     rounds: unwrap(rounds) as TournamentFull['rounds'],
     fixtures: unwrap(fixtures) as unknown as Fixture[],
     entries: unwrap(entries) as unknown as TournamentFull['entries'],
+    standings: unwrap(standings) as SavedStanding[],
   }
 }
 
@@ -85,6 +110,23 @@ export function toResults(fixtures: Fixture[]): MatchResult[] {
     out.push({ fixtureId: f.fixture_id, homeId: h.participant_id, awayId: a.participant_id, homeScore: Number(h.score), awayScore: Number(a.score) })
   }
   return out
+}
+
+/**
+ * A group's table. Closed tournaments show the table saved when they closed, so later changes to
+ * the rules or team names don't alter it; open ones are worked out from the results.
+ */
+export function groupTable(t: TournamentFull, groupId: number, rules: Rules): { rows: StandingRow[]; names: Map<number, Participant>; saved: boolean } {
+  const names = new Map(t.entries.map(e => [e.participant_id, e.participant]))
+  const saved = t.tournament.status === 'completed' ? t.standings.filter(s => s.group_id === groupId) : []
+  if (saved.length === 0) return { rows: groupStandings(t, groupId, rules), names, saved: false }
+  const savedNames = new Map(names)
+  for (const s of saved) if (s.extra_stats.team_name) savedNames.set(s.participant_id, { participant_id: s.participant_id, display_name: String(s.extra_stats.team_name) })
+  const rows = [...saved].sort((a, b) => a.rank - b.rank).map(s => {
+    const { team_name: _name, ...stats } = s.extra_stats
+    return { participantId: s.participant_id, rank: s.rank, points: Number(s.points), played: s.played, won: s.won, drawn: s.drawn, lost: s.lost, stats: stats as Record<string, number> }
+  })
+  return { rows, names: savedNames, saved: true }
 }
 
 export function groupStandings(t: TournamentFull, groupId: number, rules: Rules): StandingRow[] {

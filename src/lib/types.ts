@@ -27,7 +27,20 @@ export interface Fixture {
 export interface Stage { stage_id: number; name: string; format: string; sequence_order: number; config: Record<string, number | boolean> }
 export interface Group { group_id: number; stage_id: number; name: string }
 export interface Round { round_id: number; stage_id: number; name: string; sequence_order: number }
-export interface TournamentRow { tournament_id: number; name: string; status: string | null; season_label: string | null }
+export interface TournamentRow { tournament_id: number; name: string; status: string | null; season_label: string | null; metadata?: { final_rules?: Rules; closed_at?: string } | null }
+/** A group's final table row, saved when the tournament was closed. */
+export interface SavedStanding {
+  stage_id: number
+  group_id: number | null
+  participant_id: number
+  rank: number
+  points: number
+  played: number
+  won: number
+  drawn: number
+  lost: number
+  extra_stats: { team_name?: string } & Record<string, number | string>
+}
 export interface TournamentFull {
   tournament: TournamentRow
   stages: Stage[]
@@ -35,6 +48,7 @@ export interface TournamentFull {
   rounds: Round[]
   fixtures: Fixture[]
   entries: { participant_id: number; group_id: number | null; stage_id: number | null; participant: Participant }[]
+  standings: SavedStanding[]
 }
 export interface Rules {
   scoring: { win: number; draw: number; loss: number }
