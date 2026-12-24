@@ -7,6 +7,15 @@ import { qualifiersFromGroups } from '../engine/qualify'
 import { podium } from './podium'
 import type { MatchResult, StandingRow } from '../engine/types'
 
+const NOT_SAVED = 'Nothing was saved. The tournament may have been closed, or you may not have permission. Reload the page to check.'
+
+/** For writes that must change at least one row: a closed tournament (or missing permission) changes none, without an error. */
+function saved<T>(res: { data: T[] | null; error: { message: string } | null }, expected = 1): T[] {
+  const rows = unwrap(res) ?? []
+  if (rows.length < expected) throw new Error(NOT_SAVED)
+  return rows
+}
+
 export async function listTournaments(): Promise<TournamentRow[]> {
   return unwrap(await supabase.from('tournament').select('tournament_id,name,status,season_label').order('tournament_id', { ascending: false }))
 }
@@ -25,7 +34,7 @@ export async function listChampions(): Promise<Map<number, string>> {
 
 /** Admin only. 'completed' closes the tournament: the database then refuses any change to it until reopened. */
 export async function setTournamentClosed(id: number, closed: boolean): Promise<void> {
-  unwrap(await supabase.from('tournament').update({ status: closed ? 'completed' : 'active' }).eq('tournament_id', id))
+  saved(await supabase.from('tournament').update({ status: closed ? 'completed' : 'active' }).eq('tournament_id', id).select('tournament_id'))
 }
 
 export async function listTeams(): Promise<Participant[]> {
@@ -106,7 +115,7 @@ async function insertFixtures(stageId: number, groupId: number | null, planned: 
       p.homeId !== null && { fixture_id: f.fixture_id, participant_id: p.homeId, side: 'home' },
       p.awayId !== null && { fixture_id: f.fixture_id, participant_id: p.awayId, side: 'away' },
     ].filter(Boolean)
-    if (rows.length) unwrap(await supabase.from('fixture_participant').insert(rows))
+    if (rows.length) saved(await supabase.from('fixture_participant').insert(rows).select('fixture_participant_id'), rows.length)
   }
   return keyToId
 }
@@ -134,7 +143,7 @@ async function buildKnockout(tournamentId: number, seeded: number[], thirdPlace:
     const patch: Record<string, unknown> = {}
     if (p.winnerNext) { patch.winner_next_fixture_id = keyToId.get(p.winnerNext.key); patch.winner_next_slot = p.winnerNext.slot }
     if (p.loserNext) { patch.loser_next_fixture_id = keyToId.get(p.loserNext.key); patch.loser_next_slot = p.loserNext.slot }
-    if (Object.keys(patch).length) unwrap(await supabase.from('fixture').update(patch).eq('fixture_id', keyToId.get(p.key)!))
+    if (Object.keys(patch).length) saved(await supabase.from('fixture').update(patch).eq('fixture_id', keyToId.get(p.key)!).select('fixture_id'))
   }
 }
 
@@ -196,14 +205,14 @@ export async function saveResult(f: Fixture, r: ResultInput, knockout: boolean):
   }
   const draw = r.home === r.away && !knockout
   const detail = r.penalties && r.home === r.away ? { penalties: r.penalties } : {}
-  unwrap(await supabase.from('fixture_participant').update({ score: r.home, is_winner: draw ? null : homeWins, result_detail: detail }).eq('fixture_participant_id', home.fixture_participant_id))
-  unwrap(await supabase.from('fixture_participant').update({ score: r.away, is_winner: draw ? null : !homeWins, result_detail: detail }).eq('fixture_participant_id', away.fixture_participant_id))
-  unwrap(await supabase.from('fixture').update({ status: 'completed' }).eq('fixture_id', f.fixture_id))
+  saved(await supabase.from('fixture_participant').update({ score: r.home, is_winner: draw ? null : homeWins, result_detail: detail }).eq('fixture_participant_id', home.fixture_participant_id).select('fixture_participant_id'))
+  saved(await supabase.from('fixture_participant').update({ score: r.away, is_winner: draw ? null : !homeWins, result_detail: detail }).eq('fixture_participant_id', away.fixture_participant_id).select('fixture_participant_id'))
+  saved(await supabase.from('fixture').update({ status: 'completed' }).eq('fixture_id', f.fixture_id).select('fixture_id'))
 
   const advance = async (nextId: number | null, slot: 'home' | 'away' | null, pid: number) => {
     if (!nextId || !slot) return
     unwrap(await supabase.from('fixture_participant').delete().eq('fixture_id', nextId).eq('side', slot))
-    unwrap(await supabase.from('fixture_participant').insert({ fixture_id: nextId, participant_id: pid, side: slot }))
+    saved(await supabase.from('fixture_participant').insert({ fixture_id: nextId, participant_id: pid, side: slot }).select('fixture_participant_id'))
   }
   if (knockout) {
     const winner = homeWins ? home.participant_id : away.participant_id
@@ -218,11 +227,11 @@ export async function listEvents(fixtureId: number): Promise<FixtureEvent[]> {
 }
 
 export async function addEvent(e: { fixtureId: number; teamId: number; type: string; minute: number; player: string }): Promise<void> {
-  unwrap(await supabase.from('fixture_event').insert({ fixture_id: e.fixtureId, team_id: e.teamId, event_type: e.type, minute: e.minute, metadata: { player: e.player } }))
+  saved(await supabase.from('fixture_event').insert({ fixture_id: e.fixtureId, team_id: e.teamId, event_type: e.type, minute: e.minute, metadata: { player: e.player } }).select('fixture_event_id'))
 }
 
 export async function deleteEvent(id: number): Promise<void> {
-  unwrap(await supabase.from('fixture_event').delete().eq('fixture_event_id', id))
+  saved(await supabase.from('fixture_event').delete().eq('fixture_event_id', id).select('fixture_event_id'))
 }
 
 export async function myRole(): Promise<'admin' | 'scorer' | null> {
