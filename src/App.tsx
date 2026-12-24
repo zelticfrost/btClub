@@ -4,6 +4,8 @@ import { configured, supabase } from './lib/supabase'
 import Home from './pages/Home'
 import TournamentPage from './pages/Tournament'
 import Login from './pages/Login'
+import ForgotPassword from './pages/ForgotPassword'
+import ResetPassword from './pages/ResetPassword'
 import Admin from './pages/Admin'
 import Score from './pages/Score'
 
@@ -35,6 +37,8 @@ export default function App() {
             <Route path="/score/:id" element={<Score />} />
             <Route path="/admin" element={<Admin />} />
             <Route path="/login" element={<Login />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
           </Routes>
         </main>
       </BrowserRouter>

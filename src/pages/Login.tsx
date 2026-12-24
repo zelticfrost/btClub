@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import PasswordField from '../components/PasswordField'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -16,9 +17,10 @@ export default function Login() {
     <form onSubmit={submit} className="card">
       <h2>Staff sign in</h2>
       <input type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} required />
-      <input type="password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} required />
+      <PasswordField value={password} onChange={setPassword} />
       <button type="submit">Sign in</button>
       {err && <p className="error">{err}</p>}
+      <Link to="/forgot-password" state={{ email }}>Forgot password?</Link>
     </form>
   )
 }
